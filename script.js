@@ -291,12 +291,18 @@ async function fadeOutIntroItems(){
   parts.forEach(el => el.getAnimations().forEach(a => a.cancel()));
 }
 
-/* ---------- title card: CRYOGENIX with gradient ---------- */
+/* ---------- title card: CRYOGENIX — simple fade in / hold / fade out ---------- */
 async function playTitle(){
   if (!TITLE_TEXT) return;
   const el = $("title");
   el.textContent = TITLE_TEXT;
   $("introSr").textContent = TITLE_TEXT;
+
+  // Ensure gradient renders: reset any inline styles that could interfere
+  el.style.opacity = 0;
+  el.style.transform = "none";
+  el.style.filter = "none";
+  el.style.letterSpacing = "0.12em";
 
   if (reduced){
     el.style.opacity = 1;
@@ -304,17 +310,17 @@ async function playTitle(){
     el.style.opacity = 0;
     await pause(400);
   } else {
-    // Fade in with scale + letter-spacing animation
+    // Fade in
     await el.animate(
-      [{opacity:0, letterSpacing:"0.4em", filter:"blur(8px)", transform:"scale(1.1)"},
-       {opacity:1, letterSpacing:"0.12em", filter:"blur(0px)",  transform:"scale(1)"}],
-      {duration:TITLE_IN_MS, easing:"cubic-bezier(.2,.8,.2,1)", fill:"forwards"}).finished;
+      [{opacity: 0}, {opacity: 1}],
+      {duration: TITLE_IN_MS, easing: "ease", fill: "forwards"}
+    ).finished;
     await pause(TITLE_HOLD_MS);
     // Fade out
     await el.animate(
-      [{opacity:1, letterSpacing:"0.12em", filter:"blur(0px)",  transform:"scale(1)"},
-       {opacity:0, letterSpacing:"0.35em", filter:"blur(12px)", transform:"scale(0.95)"}],
-      {duration:TITLE_OUT_MS, easing:"ease-in", fill:"forwards"}).finished;
+      [{opacity: 1}, {opacity: 0}],
+      {duration: TITLE_OUT_MS, easing: "ease", fill: "forwards"}
+    ).finished;
     await pause(200);
   }
   el.getAnimations().forEach(a => a.cancel());
@@ -327,6 +333,9 @@ function stopTitle(){
   const el = $("title");
   el.getAnimations().forEach(a => a.cancel());
   el.style.opacity = 0;
+  el.style.transform = "none";
+  el.style.filter = "none";
+  el.style.letterSpacing = "0.12em";
 }
 
 /* ---------- waiting for interaction ---------- */
