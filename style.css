@@ -89,24 +89,17 @@ button[hidden]{display:none}
   button{padding:6px 12px}
 }
 
-/* CRYOGENIX title gradient — teal bottom to white top */
+/* CRYOGENIX title — teal bottom → white top gradient */
 #title {
-  background: linear-gradient(180deg, #00ffff 0%, #00cccc 40%, #ffffff 100%);
+  background: linear-gradient(0deg, #00ffff 0%, #00b4d8 35%, #ffffff 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   text-fill-color: transparent;
   font-weight: 700;
   letter-spacing: 0.12em;
-  text-shadow: none; /* ensure no shadow interferes */
-}
-
-/* Ensure the title animation keyframes don't conflict */
-@keyframes title-pop-in {
-  from { opacity: 0; letter-spacing: 0.4em; filter: blur(8px); transform: scale(1.1); }
-  to   { opacity: 1; letter-spacing: 0.12em; filter: blur(0); transform: scale(1); }
-}
-@keyframes title-pop-out {
-  from { opacity: 1; letter-spacing: 0.12em; filter: blur(0); transform: scale(1); }
-  to   { opacity: 0; letter-spacing: 0.35em; filter: blur(12px); transform: scale(0.95); }
+  text-shadow: none;
+  /* Ensure the element has layout for the gradient to show */
+  display: inline-block;
+  min-width: max-content;
 }
