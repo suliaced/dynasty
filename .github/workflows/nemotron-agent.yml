@@ -1,0 +1,44 @@
+name: Autonomous Nemotron Coder
+
+on:
+  issues:
+    types: [labeled]
+
+jobs:
+  code:
+    # Only runs when you add the 'ai' label to an issue
+    if: github.event.label.name == 'ai'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python & Aider
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install aider-chat
+
+      - name: Run Nemotron 3 Ultra on Issue
+        env:
+          OPENROUTER_KEY: ${{ secrets.OPENROUTER_KEY }}
+        run: |
+          git config user.name "Nemotron Bot"
+          git config user.email "bot@users.noreply.github.com"
+          
+          aider \
+            --model openrouter/nvidia/nemotron-3-ultra-550b-a55b:free \
+            --yes-always \
+            --no-auto-commits \
+            --message "Resolve this GitHub issue: ${{ github.event.issue.title }}. Details: ${{ github.event.issue.body }}"
+          
+          git add .
+          git commit -m "AI update for #${{ github.event.issue.number }}: ${{ github.event.issue.title }}" || exit 0
+          git push origin main
