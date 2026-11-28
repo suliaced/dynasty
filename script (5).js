@@ -1,0 +1,955 @@
+/* ============ EDIT HERE ============ */
+
+/* Title card: "CRYOGENIX" fades in/out with a teal→white gradient.
+   No sounds. Replaces the old "Made by Suliman" card. */
+const TITLE_TEXT = "CRYOGENIX";
+const TITLE_IN_MS = 1200;         /* fade in duration */
+const TITLE_HOLD_MS = 1800;       /* hold at full opacity */
+const TITLE_OUT_MS = 1200;        /* fade out duration */
+
+/* Interaction hint (unchanged) */
+const INTERACT_HINT = "press any key or click";
+const INTERACT_HINT_DELAY_MS = 2500;
+
+/* Opening sequence */
+const WELCOME_HOLD_MS = 1800;
+const INTRO_LINES = {
+  welcome: "Welcome to the survey.",
+  connecting: "Connecting. .",
+  connected: "Connected.",
+  begin: "Let's begin."
+};
+
+const CONNECT_QUIET_MS = 3000;
+const CONNECTED_HOLD_MS = 2200;
+const CONNECTED_FADE_MS = 1200;
+const BEGIN_HOLD_MS = 1200;
+
+/* Background GIF */
+const BACKGROUND_GIF = "bg/stars";
+const BACKGROUND_DIM = 0.7;
+
+/* Music — two tracks. Second half plays at -1 semitone (playbackRate ≈ 0.9439). */
+const SONG_FIRST = "audio/anotherme.wav";
+const SONG_LOOP  = "audio/anothermeshort.wav";
+const SONG_VOLUME = 0.8;
+const SONG_FADE_MS = 5000;
+const SONG_END_FADE_MS = 1000;
+const SEMITONE_DOWN_RATE = Math.pow(2, -1/12);  // ≈0.943874
+
+/* Cross-fade timings */
+const INTRO_FADE_MS = 2400;
+const BACKGROUND_FADE_MS = 5000;
+const SURVEY_FADE_MS = 2000;
+
+/* Survey timing */
+const PROMPT_TYPE_MS = 45;
+const PROMPT_TO_INPUT_MS = 350;
+const REPLY_TYPE_MS = 55;
+const REPLY_HOLD_MS = 2600;
+const NEXT_PAUSE_MS = 500;
+
+/* Survey questions — completely remodelled */
+const QUESTIONS = [
+  { id:"q1", type:"text", prompt:"What is the name of your lore character?" },
+  { id:"q2", type:"text", prompt:"What village do you originate from?" },
+  { id:"q3", type:"text", prompt:"What is your title?" },
+  { id:"song", type:"song", prompt:"Pick a song you think describes your lore character." },
+  /* Second half marker — not a real question, handled in flow */
+  { id:"q5", type:"text", prompt:"Is unconditional kindness a virtue or a weakness?" },
+  { id:"q6", type:"text", prompt:"Do you think your lore character could be corrupted by their own power?" },
+  { id:"q7", type:"text", prompt:"Do you believe in free will, or is everything predetermined by a higher power?" },
+  { id:"q8", type:"text", prompt:"What is your lore character's true goal. .?" }
+];
+
+/* Worker: only used now for the song search and for saving. It no longer writes the replies. */
+const WORKER_URL  = "https://square-rice-e3b0.cryogenix20.workers.dev";
+const SHOW_SAVE_STATUS = true;
+const SUBMIT_URL  = "https://square-rice-e3b0.cryogenix20.workers.dev/submit";
+const SITE = "teachers";
+
+const MAX_CHARS = 400;
+
+/* After each answer the screen cycles through these (shuffled, never the same one twice in a row) */
+const REPLY_LINES = ["Noted.", "Interesting. .", "Oh really?"];
+
+/* Second-half transition: background + music fade out, then come back together */
+const SECOND_HALF_FADE_OUT_MS = 1800;
+const SECOND_HALF_FADE_IN_MS  = 3200;
+/* dark blue gradient that fades in with the background in the second half (top clear → bottom deep blue) */
+const SECOND_HALF_TINT = "linear-gradient(180deg, rgba(4,10,40,0) 0%, rgba(6,18,64,.30) 55%, rgba(4,12,52,.60) 100%)";
+
+/* Outro lines type themselves in at this speed (ms per letter) */
+const END_TYPE_MS = 60;
+
+
+/* =================================== */
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+/* Set to true to follow the visitor's OS "reduce motion" setting (typing/fades become instant).
+   Left false so the typing always plays, even on PCs with Windows animations turned off. */
+const RESPECT_REDUCED_MOTION = false;
+const reduced = RESPECT_REDUCED_MOTION && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function show(id){
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+  window.scrollTo(0, 0);
+}
+
+function fade(el, ms){
+  if (!el || reduced) return;
+  el.animate([{opacity:0},{opacity:1}], {duration:ms || 700, easing:"ease"});
+}
+
+/* ---------- background gif ---------- */
+function setupBackground(){
+  if (!BACKGROUND_GIF) return;
+  const bg = $("bg");
+  bg.style.backgroundImage = 'url("' + BACKGROUND_GIF + '")';
+  bg.style.setProperty("--dim-level", BACKGROUND_DIM);
+  new Image().src = BACKGROUND_GIF;
+  /* dark blue tint layer, sits over the gif and only fades in for the second half */
+  const tint = document.createElement("div");
+  tint.id = "bgTint";
+  tint.setAttribute("aria-hidden", "true");
+  tint.style.cssText = "position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0;" +
+    "transition:opacity " + SECOND_HALF_FADE_IN_MS + "ms ease;background:" + SECOND_HALF_TINT;
+  bg.after(tint);
+}
+function startBackground(){
+  if (!BACKGROUND_GIF) return;
+  const bg = $("bg");
+  bg.style.setProperty("--bg-fade", BACKGROUND_FADE_MS + "ms");
+  bg.classList.add("on");
+}
+function fadeBackgroundOut(ms){
+  if (!BACKGROUND_GIF) return;
+  $("bg").style.setProperty("--bg-fade", ms + "ms");
+  $("bg").classList.remove("on");
+  const tint = $("bgTint");
+  if (tint){ tint.style.transitionDuration = ms + "ms"; tint.style.opacity = 0; }
+}
+function fadeBackgroundIn(ms, withTint){
+  if (!BACKGROUND_GIF) return;
+  $("bg").style.setProperty("--bg-fade", ms + "ms");
+  $("bg").classList.add("on");
+  const tint = $("bgTint");
+  if (tint && withTint){ tint.style.transitionDuration = ms + "ms"; tint.style.opacity = 1; }
+}
+setupBackground();
+
+/* ---------- song (music) ---------- */
+let songWanted = false, songStopped = false, songFadeTimer = null;
+let songNow = null;
+let songContext = null;          // AudioContext for pitch shifting
+let songGain = null;             // GainNode for volume control
+let songSource = null;           // MediaElementAudioSourceNode
+let currentPlaybackRate = 1;     // 1.0 = normal, SEMITONE_DOWN_RATE = -1 semitone
+
+function makeTrack(src, loop){
+  const a = new Audio(src);
+  a.loop = loop;
+  a.preload = "auto";
+  a.volume = 0;                  // silent until routed through the GainNode
+  a.preservesPitch = false;      // so playbackRate really changes the pitch (-1 semitone later)
+  a.mozPreservesPitch = false;
+  a.webkitPreservesPitch = false;
+  return a;
+}
+const songFirst = SONG_FIRST ? makeTrack(SONG_FIRST, false) : null;
+const songLoop  = SONG_LOOP  ? makeTrack(SONG_LOOP, true)   : null;
+
+/* Initialize Web Audio routing for pitch/volume control */
+function ensureAudioContext(){
+  if (songContext) return;
+  songContext = new (window.AudioContext || window.webkitAudioContext)();
+  songGain = songContext.createGain();
+  songGain.gain.value = 0;
+  songGain.connect(songContext.destination);
+}
+
+const trackNodes = new Map();    // one MediaElementSource per <audio>, created only once
+function routeTrack(track){
+  if (!track) return;
+  ensureAudioContext();
+  if (songContext.state === "suspended") songContext.resume().catch(() => {});
+  // silence the other track's node, keep this one connected
+  trackNodes.forEach((node, t) => {
+    if (t !== track){ try { node.disconnect(); } catch(e) {} }
+  });
+  let node = trackNodes.get(track);
+  if (!node){
+    node = songContext.createMediaElementSource(track);  // throws if called twice on the same element
+    trackNodes.set(track, node);
+  }
+  try { node.connect(songGain); } catch(e) {}
+  track.volume = 1;              // volume is handled by songGain once the track is routed
+  track.preservesPitch = false;
+  track.mozPreservesPitch = false;
+  track.webkitPreservesPitch = false;
+  track.playbackRate = currentPlaybackRate;
+}
+
+/* One ramp at a time. Returns a promise that resolves when the volume gets there. */
+let songRamp = null;
+function rampSong(target, ms){
+  return new Promise(resolve => {
+    if (songRamp){ clearInterval(songRamp.timer); songRamp.resolve(); songRamp = null; }
+    if (!songGain || reduced || ms <= 0){ if (songGain) songGain.gain.value = target; return resolve(); }
+    const v0 = songGain.gain.value, t0 = performance.now();
+    const timer = setInterval(() => {
+      const p = Math.min(1, (performance.now() - t0) / ms);
+      songGain.gain.value = v0 + (target - v0) * p;
+      if (p >= 1){ clearInterval(timer); songRamp = null; resolve(); }
+    }, 50);
+    songRamp = { timer, resolve };
+  });
+}
+
+/* When first track ends, start loop track */
+if (songFirst && songLoop){
+  songFirst.addEventListener("ended", () => {
+    if (songStopped) return;
+    songNow = songLoop;
+    routeTrack(songLoop);
+    songLoop.play().catch(() => {});
+  });
+}
+
+function fadeSongIn(track, targetVolume = SONG_VOLUME){
+  if (!songGain){ ensureAudioContext(); routeTrack(track); }
+  return rampSong(targetVolume, SONG_FADE_MS);
+}
+
+function startSong(){
+  if (songStopped) return;
+  const track = songNow || songFirst || songLoop;
+  if (!track) return;
+  songNow = track;
+  songWanted = true;
+  routeTrack(track);
+  track.play().then(() => fadeSongIn(track)).catch(() => {});
+}
+
+["pointerdown", "keydown"].forEach(type => {
+  document.addEventListener(type, () => {
+    if (songWanted && !songStopped && songNow && songNow.paused && !songNow.ended) startSong();
+  });
+});
+
+/* Fade out and stop music for good */
+function fadeSongOut(){
+  songStopped = true;
+  songWanted = false;
+  return rampSong(0, SONG_END_FADE_MS).then(() => {
+    if (songNow){ songNow.pause(); songNow.currentTime = 0; }
+  });
+}
+
+/* Second half: drop the music by one semitone and fade it back in (it is silent when this is called) */
+function shiftMusicDown(){
+  currentPlaybackRate = SEMITONE_DOWN_RATE;
+  [songFirst, songLoop].forEach(t => { if (t) t.playbackRate = currentPlaybackRate; });
+  const track = songNow;
+  if (track && track.paused && !track.ended) track.play().catch(() => {});
+  return rampSong(SONG_VOLUME, 2500);
+}
+
+/* ---------- 1. intro ---------- */
+const SKIP_KEY = "Alt";
+const SKIP = Symbol("skip");
+let introSkipped = false, introDone = false, introWake = null;
+
+async function pause(ms){
+  if (introSkipped) throw SKIP;
+  await new Promise(r => { introWake = r; setTimeout(r, ms); });
+  if (introSkipped) throw SKIP;
+}
+
+function skipIntro(){
+  if (introDone || introSkipped) return;
+  introSkipped = true;
+  if (introWake) introWake();
+}
+
+["keydown", "keyup"].forEach(type => {
+  document.addEventListener(type, ev => {
+    if (ev.key !== SKIP_KEY || introDone) return;
+    ev.preventDefault();
+    if (type === "keydown") skipIntro();
+  });
+});
+
+async function typeLine(text, perChar){
+  const out = $("msgText"), rest = $("msgGhost");
+  $("introSr").textContent = text;
+  out.textContent = "";
+  rest.textContent = text;
+  if (reduced){ out.textContent = text; rest.textContent = ""; return; }
+  for (let i = 1; i <= text.length; i++){
+    out.textContent = text.slice(0, i);
+    rest.textContent = text.slice(i);
+    await pause(perChar * (0.65 + Math.random() * 0.7));
+  }
+}
+
+function clearLine(){
+  $("msgText").textContent = "";
+  $("msgGhost").textContent = "";
+}
+
+async function fadeOutIntroItems(){
+  const parts = [$("msg")];
+  if (!reduced){
+    await Promise.all(parts.map(el =>
+      el.animate([{opacity:1},{opacity:0}], {duration:CONNECTED_FADE_MS, easing:"ease", fill:"forwards"}).finished));
+  }
+  clearLine();
+  parts.forEach(el => el.getAnimations().forEach(a => a.cancel()));
+}
+
+/* ---------- title card: CRYOGENIX — fades in / holds / fades out (no typing) ---------- */
+/* Pixel-banded gradient: dark teal at the bottom, stepping up to solid white at the top.
+   Tweak BANDS (more = finer steps), WHITE (share of the top that is pure white) and the palette. */
+function pixelGradient(){
+  const palette = ["#03262d","#06444d","#0a6670","#139aa4","#4fd0d6","#aeeef0","#ffffff"]
+    .map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+  const BANDS = 20, WHITE = 0.24;
+  const colorAt = t => {
+    const x = t * (palette.length - 1), i = Math.min(palette.length - 2, Math.floor(x)), f = x - i;
+    return "rgb(" + palette[i].map((c, k) => Math.round(c + (palette[i + 1][k] - c) * f)).join(",") + ")";
+  };
+  const h = (1 - WHITE) / BANDS, parts = [];
+  for (let i = 0; i < BANDS; i++){
+    parts.push(colorAt(i / (BANDS - 1)) + " " + (i * h * 100).toFixed(2) + "% " + ((i + 1) * h * 100).toFixed(2) + "%");
+  }
+  parts.push("#fff " + ((1 - WHITE) * 100).toFixed(2) + "% 100%");
+  return "linear-gradient(0deg," + parts.join(",") + ")";
+}
+
+/* Injected here so the title looks right whatever is in style.css (this wins over the old #title rule). */
+function injectTitleStyle(){
+  const st = document.createElement("style");
+  st.textContent =
+    "#title{inset:0;margin:auto;width:max-content;height:max-content;display:block;overflow:visible;" +
+    "line-height:1;padding:.12em .12em .12em .24em;font-size:clamp(26px,7vw,92px);" +
+    "transform:scaleY(1.45);transform-origin:center;" +
+    "background-image:" + pixelGradient() + ";" +
+    "-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;" +
+    "filter:drop-shadow(0 0 12px rgba(40,210,220,.28))}";
+  document.head.appendChild(st);
+}
+injectTitleStyle();
+
+async function playTitle(){
+  if (!TITLE_TEXT) return;
+  const el = $("title");
+  el.textContent = TITLE_TEXT;
+  $("introSr").textContent = TITLE_TEXT;
+  el.style.opacity = 0;
+
+  if (reduced){
+    el.style.opacity = 1;
+    await pause(TITLE_HOLD_MS);
+    el.style.opacity = 0;
+    await pause(400);
+  } else {
+    await el.animate([{opacity: 0}, {opacity: 1}], {duration: TITLE_IN_MS, easing: "ease", fill: "forwards"}).finished;
+    await pause(TITLE_HOLD_MS);
+    await el.animate([{opacity: 1}, {opacity: 0}], {duration: TITLE_OUT_MS, easing: "ease", fill: "forwards"}).finished;
+    await pause(200);
+  }
+  el.getAnimations().forEach(a => a.cancel());
+  el.style.opacity = 0;
+  el.textContent = "";
+}
+
+function stopTitle(){
+  $("introHint").style.opacity = 0;
+  const el = $("title");
+  el.getAnimations().forEach(a => a.cancel());
+  el.style.opacity = 0;
+}
+
+/* ---------- waiting for interaction ---------- */
+const INTERACT_IGNORE_KEYS = ["Alt", "AltGraph", "Shift", "Control", "Meta", "CapsLock", "Escape"];
+let userInteracted = false, interactWake = null;
+
+function onUserInteract(ev){
+  if (userInteracted) return;
+  if (ev.type === "keydown" && INTERACT_IGNORE_KEYS.includes(ev.key)) return;
+  userInteracted = true;
+  if (interactWake) interactWake();
+}
+["pointerup", "click", "keydown", "touchend"].forEach(t => document.addEventListener(t, onUserInteract, true));
+
+async function waitForInteraction(){
+  if (userInteracted) return;
+  const hint = $("introHint");
+  const timer = INTERACT_HINT ? setTimeout(() => { hint.textContent = INTERACT_HINT; hint.style.opacity = 1; }, INTERACT_HINT_DELAY_MS) : null;
+  await new Promise(resolve => { interactWake = resolve; introWake = resolve; });
+  interactWake = null;
+  clearTimeout(timer);
+  hint.style.opacity = 0;
+  if (introSkipped) throw SKIP;
+}
+
+async function playIntro(){
+  try {
+    await pause(1000);
+
+    await typeLine(INTRO_LINES.welcome, 60);
+    await pause(WELCOME_HOLD_MS);
+
+    await waitForInteraction();
+    clearLine();
+    await pause(500);
+    await playTitle();
+    await pause(900);
+
+    const t0 = performance.now();
+    await typeLine(INTRO_LINES.connecting, 85);
+    await pause(Math.max(0, CONNECT_QUIET_MS - (performance.now() - t0)));
+
+    try { startBackground(); } catch (e) { console.error(e); }
+    try { startSong(); } catch (e) { console.error(e); }
+    await pause(BACKGROUND_FADE_MS);
+
+    clearLine();
+    await typeLine(INTRO_LINES.connected, 70);
+    await pause(CONNECTED_HOLD_MS);
+
+    await fadeOutIntroItems();
+    await pause(500);
+    await typeLine(INTRO_LINES.begin, 70);
+    await pause(BEGIN_HOLD_MS);
+  } catch (e) {
+    if (e !== SKIP) throw e;
+  }
+
+  await endIntro();
+}
+
+async function endIntro(){
+  const wasSkipped = introSkipped;
+  introDone = true;
+  stopTitle();
+
+  if (!wasSkipped && !reduced){
+    await $("intro").animate([{opacity:1},{opacity:0}], {duration:INTRO_FADE_MS, easing:"ease", fill:"forwards"}).finished;
+    await sleep(400);
+  }
+
+  if (!reduced) $("survey").style.animationDuration = SURVEY_FADE_MS + "ms";
+  show("survey");
+  askQuestion();
+}
+
+/* ---------- 3. survey ---------- */
+const answers = {};
+let idx = 0, busy = false;
+let inSecondHalf = false;  // tracks whether we've shifted music
+
+function buildAnswer(q){
+  const area = $("answerArea");
+  area.innerHTML = "";
+
+  if (q.type === "text"){
+    const t = document.createElement("textarea");
+    t.className = "field";
+    t.id = "answerField";
+    t.maxLength = MAX_CHARS;
+    t.rows = 3;
+    t.setAttribute("aria-label", "Your answer");
+    t.addEventListener("keydown", ev => {
+      if (ev.key === "Enter" && !ev.shiftKey){ ev.preventDefault(); submitAnswer(); }
+    });
+    area.appendChild(t);
+  } else if (q.type === "song"){
+    buildSongPicker(area);
+  } else {
+    q.items.forEach((name, i) => {
+      const key = name.toLowerCase();
+      const row = document.createElement("div");
+      row.className = "rate";
+      row.style.setProperty("--c", q.colors[i]);
+      const label = document.createElement("label");
+      label.htmlFor = "r-" + key;
+      label.textContent = name;
+      const input = document.createElement("input");
+      input.type = "range"; input.min = 1; input.max = 10; input.step = 1; input.value = 5;
+      input.id = "r-" + key; input.dataset.key = key;
+      const out = document.createElement("output");
+      out.htmlFor = input.id;
+      out.textContent = input.value;
+      input.addEventListener("input", () => { out.textContent = input.value; });
+      row.append(label, input, out);
+      area.appendChild(row);
+    });
+  }
+}
+
+/* ---------- song preview (unchanged) ---------- */
+let pvPlayer = null, pvHost = null, pvReadyFlag = false, pvWanted = null, pvOnError = null, pvLoading = null;
+let previewActive = false, pvDuckTimer = null, pvFadeTimer = null;
+
+function loadYT(){
+  if (pvLoading) return pvLoading;
+  pvLoading = new Promise(resolve => {
+    if (window.YT && YT.Player) return resolve();
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(); };
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    s.onerror = () => resolve();
+    document.head.appendChild(s);
+  });
+  return pvLoading;
+}
+
+function duckSurveyMusic(on){
+  previewActive = on;
+  if (!songGain) return;
+  clearInterval(pvDuckTimer);
+  const from = songGain.gain.value, to = on ? 0 : SONG_VOLUME, t0 = performance.now();
+  pvDuckTimer = setInterval(() => {
+    const p = Math.min(1, (performance.now() - t0) / 700);
+    songGain.gain.value = Math.max(0, Math.min(1, from + (to - from) * p));
+    if (p >= 1) clearInterval(pvDuckTimer);
+  }, 40);
+}
+
+function makePreviewPlayer(){
+  if (pvPlayer || !(window.YT && YT.Player)) return;
+  if (!pvHost){
+    pvHost = document.createElement("div");
+    pvHost.setAttribute("aria-hidden", "true");
+    pvHost.style.cssText = "position:fixed;left:0;bottom:0;width:200px;height:200px;opacity:0;pointer-events:none;z-index:-1;overflow:hidden";
+    document.body.appendChild(pvHost);
+  }
+  const holder = document.createElement("div");
+  pvHost.appendChild(holder);
+  pvPlayer = new YT.Player(holder, {
+    width: "200", height: "200",
+    playerVars: { autoplay: 1, controls: 0, playsinline: 1, rel: 0, disablekb: 1 },
+    events: {
+      onReady: ev => {
+        pvReadyFlag = true;
+        try { ev.target.setVolume(100); if (pvWanted) ev.target.loadVideoById(pvWanted); } catch (err) {}
+      },
+      onStateChange: ev => {
+        if (ev.data === 1) duckSurveyMusic(true);
+        else if (ev.data === 0 || ev.data === 2) duckSurveyMusic(false);
+      },
+      onError: () => { if (pvOnError) pvOnError(); }
+    }
+  });
+}
+function preparePreview(){ loadYT().then(makePreviewPlayer); }
+
+function playPreview(id, onError){
+  pvWanted = id; pvOnError = onError;
+  clearInterval(pvFadeTimer);
+  if (pvPlayer && pvReadyFlag){
+    try { pvPlayer.setVolume(100); pvPlayer.loadVideoById(id); } catch (err) {}
+    return;
+  }
+  if (pvPlayer) return;
+  loadYT().then(() => {
+    if (pvWanted !== id) return;
+    if (!(window.YT && YT.Player)){ if (pvOnError) pvOnError(); return; }
+    makePreviewPlayer();
+  });
+}
+
+function stopPreview(){
+  pvWanted = null; pvOnError = null;
+  if (!pvPlayer && !previewActive) return;
+  duckSurveyMusic(false);
+  if (!pvPlayer || !pvReadyFlag) return;
+  const p = pvPlayer;
+  clearInterval(pvFadeTimer);
+  if (reduced){ try { p.stopVideo(); } catch (err) {} return; }
+  let v = 100;
+  pvFadeTimer = setInterval(() => {
+    v -= 10;
+    try { p.setVolume(Math.max(0, v)); } catch (err) {}
+    if (v <= 0){ clearInterval(pvFadeTimer); try { p.stopVideo(); } catch (err) {} }
+  }, 60);
+}
+
+/* ---------- song picker ---------- */
+let selectedSong = null, songSearching = false;
+const SEARCH_URL = WORKER_URL ? WORKER_URL.replace(/\/+$/, "") + "/search" : "";
+
+function addSongStyles(){
+  if (document.getElementById("songStyles")) return;
+  const st = document.createElement("style");
+  st.id = "songStyles";
+  st.textContent =
+    ".song-row{display:flex;gap:12px;align-items:flex-end}" +
+    ".song-field{flex:1;min-width:0;background:none;border:0;border-bottom:2px solid var(--tx,#e9e7df);color:var(--tx,#e9e7df);font:inherit;padding:6px 0;text-transform:none}" +
+    ".song-field:focus{outline:none;border-bottom-style:dashed}" +
+    ".song-field:disabled{color:var(--dim,#77756d);border-bottom-color:var(--ln,#3a3935)}" +
+    "#songChosen{min-height:1.7em;margin-top:12px;overflow-wrap:anywhere}" +
+    "#songStatus{min-height:1.7em}" +
+    ".song-results{display:grid;gap:6px;margin-top:6px}" +
+    ".song-pick{display:block;width:100%;text-align:left;text-transform:none;border-width:1px;padding:6px 10px;overflow-wrap:anywhere}" +
+    ".song-pick small{display:block;color:var(--dim,#77756d)}" +
+    ".song-pick.sel{background-size:100% 100%;color:var(--bg,#050505)}" +
+    ".song-pick.sel small{color:inherit}";
+  document.head.appendChild(st);
+}
+
+function buildSongPicker(area){
+  addSongStyles();
+  selectedSong = null;
+  preparePreview();
+
+  const row = document.createElement("div");
+  row.className = "song-row";
+  const input = document.createElement("input");
+  input.type = "text"; input.id = "songField"; input.className = "song-field";
+  input.maxLength = 100; input.autocomplete = "off"; input.spellcheck = false;
+  input.setAttribute("aria-label", "Song or artist");
+  input.placeholder = "song or artist";
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.textContent = "Search";
+  row.append(input, btn);
+
+  const chosen = document.createElement("div");
+  chosen.id = "songChosen";
+  chosen.setAttribute("role", "status"); chosen.setAttribute("aria-live", "polite");
+  const status = document.createElement("div");
+  status.id = "songStatus"; status.className = "dim";
+  status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+  status.textContent = "type a song name (and the artist) and search";
+  const list = document.createElement("div");
+  list.className = "song-results";
+
+  function showChosen(){
+    chosen.textContent = selectedSong ? "selected: " + selectedSong.title + "  " : "";
+    list.querySelectorAll(".song-pick").forEach(b => {
+      const on = !!selectedSong && b.dataset.id === selectedSong.id;
+      b.classList.toggle("sel", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function choose(item, el){
+    selectedSong = item;
+    showChosen();
+    $("hint").textContent = "";
+    playPreview(item.id, () => {
+      if (selectedSong !== item) return;
+      selectedSong = null;
+      showChosen();
+      el.disabled = true;
+      status.textContent = "that one can't be played here, pick another";
+    });
+  }
+
+  async function search(){
+    if (songSearching) return;
+    const q = input.value.trim();
+    if (q.length < 2){ status.textContent = "type a song or artist first"; return; }
+    if (!SEARCH_URL){ status.textContent = "song search isn't set up yet"; return; }
+    songSearching = true; btn.disabled = true;
+    status.textContent = "searching . . .";
+    list.innerHTML = "";
+    try {
+      const res = await fetch(SEARCH_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || ("status " + res.status));
+      if (!data.results.length){ status.textContent = "nothing found, try different words"; return; }
+      status.textContent = "click one to hear it";
+      data.results.forEach(item => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "song-pick"; b.setAttribute("aria-pressed", "false");
+        b.dataset.id = item.id;
+        b.textContent = item.title;
+        if (item.channel){ const sm = document.createElement("small"); sm.textContent = item.channel; b.appendChild(sm); }
+        b.addEventListener("click", () => choose(item, b));
+        list.appendChild(b);
+      });
+      showChosen();
+    } catch (err){
+      console.warn("Song search failed.", err);
+      status.textContent = "search failed: " + (err && err.message ? err.message : "try again");
+    } finally {
+      songSearching = false; btn.disabled = false;
+    }
+  }
+
+  btn.addEventListener("click", search);
+  input.addEventListener("keydown", ev => {
+    if (ev.key === "Enter"){ ev.preventDefault(); search(); }
+  });
+  area.append(row, chosen, status, list);
+}
+
+function readAnswer(q){
+  if (q.type === "song"){
+    if (!selectedSong) return null;
+    return { value: { id: selectedSong.id, title: selectedSong.title },
+             summary: "The song I picked to describe my lore character: " + selectedSong.title };
+  }
+  if (q.type === "text"){
+    const v = $("answerField").value.trim();
+    return v ? { value: v, summary: v } : null;
+  }
+  const value = {};
+  const parts = [];
+  document.querySelectorAll("#answerArea input[type=range]").forEach(inp => {
+    value[inp.dataset.key] = Number(inp.value);
+    parts.push(inp.dataset.key + " " + inp.value);
+  });
+  return { value, summary: "My self-ratings out of 10: " + parts.join(", ") + "." };
+}
+
+function lockInputs(){
+  document.querySelectorAll("#answerArea textarea, #answerArea input").forEach(el => { el.disabled = true; });
+}
+
+async function typeInto(el, text, perChar){
+  el.textContent = "";
+  const sr = document.createElement("span");
+  sr.className = "sr";
+  sr.textContent = text;
+  const typed = document.createElement("span");
+  typed.setAttribute("aria-hidden", "true");
+  const rest = document.createElement("span");
+  rest.className = "ghost";
+  rest.setAttribute("aria-hidden", "true");
+  el.append(sr, typed, rest);
+
+  if (reduced){ typed.textContent = text; return; }
+  for (let i = 1; i <= text.length; i++){
+    typed.textContent = text.slice(0, i);
+    rest.textContent = text.slice(i);
+    const ch = text[i - 1];
+    const beat = ".?!".includes(ch) && i < text.length ? 220 : 0;
+    await sleep(perChar * (0.65 + Math.random() * 0.7) + beat);
+  }
+}
+
+async function fadeOut(el, ms){
+  if (!reduced){
+    await el.animate([{opacity:1},{opacity:0}], {duration:ms, easing:"ease", fill:"forwards"}).finished;
+  }
+  el.hidden = true;
+  el.getAnimations().forEach(a => a.cancel());
+}
+
+/* Types a transitional line between halves, centered on its own like the intro lines */
+async function typeTransitionLine(text, perChar){
+  const stage = $("replyStage"), el = $("reply");
+  el.hidden = false;
+  el.getAnimations().forEach(a => a.cancel());
+  stage.hidden = false;
+  await typeInto(el, text, perChar);
+  await sleep(1800);
+  await fadeOut(el, 800);
+  el.hidden = false;
+  el.textContent = "";
+  stage.hidden = true;
+}
+
+/* Background and music fade out, the line types, then both come back (background with a blue tint) */
+async function secondHalfTransition(){
+  fadeBackgroundOut(SECOND_HALF_FADE_OUT_MS);
+  await rampSong(0, SECOND_HALF_FADE_OUT_MS);
+  await sleep(600);
+  await typeTransitionLine("You are now entering the second half of the survey.", PROMPT_TYPE_MS);
+  await sleep(500);
+  fadeBackgroundIn(SECOND_HALF_FADE_IN_MS, true);
+  shiftMusicDown();
+  await sleep(1200);
+}
+
+async function askQuestion(){
+  const q = QUESTIONS[idx];
+  busy = true;
+
+  $("replyStage").hidden = true;
+  $("qstage").hidden = false;
+  $("inputs").hidden = true;
+  $("hint").textContent = "";
+  $("progress").textContent = (idx + 1) + " / " + QUESTIONS.length;
+  buildAnswer(q);
+  $("go").textContent = q.type === "song" ? "Confirm" : "Enter";
+
+  await typeInto($("prompt"), q.prompt, PROMPT_TYPE_MS);
+  await sleep(PROMPT_TO_INPUT_MS);
+
+  $("inputs").hidden = false;
+  fade($("inputs"), 700);
+  const first = $("answerArea").querySelector("textarea, input");
+  if (first) first.focus();
+  busy = false;
+}
+
+async function submitAnswer(){
+  if (busy) return;
+  const q = QUESTIONS[idx];
+  const a = readAnswer(q);
+  if (!a){ $("hint").textContent = q.type === "song" ? "search for a song" : "type something first"; return; }
+
+  busy = true;
+  answers[q.id] = a.value;
+  stopPreview();
+  lockInputs();
+  $("hint").textContent = "";
+
+  await fadeOut($("qstage"), 500);
+
+  const reply = $("reply");
+  $("replyStage").hidden = false;
+  let dots = 0;
+  reply.textContent = "";
+  const dotTimer = setInterval(() => { dots = (dots + 1) % 4; reply.textContent = ".".repeat(dots); }, 300);
+
+  const line = nextReply();
+  await sleep(500 + Math.random() * 700);   // a short beat, like it is thinking
+
+  clearInterval(dotTimer);
+  await typeInto(reply, line, REPLY_TYPE_MS);
+  await sleep(REPLY_HOLD_MS);
+  await fadeOut(reply, 500);
+  reply.hidden = false;
+  $("replyStage").hidden = true;
+
+  await sleep(NEXT_PAUSE_MS);
+  idx++;
+
+  // Check if we just finished the song question (index 3) — transition to second half
+  if (idx === 4 && !inSecondHalf){
+    inSecondHalf = true;
+    await secondHalfTransition();
+  }
+
+  if (idx >= QUESTIONS.length) finish(); else askQuestion();
+}
+
+/* Shuffled "bag" of replies: each one shows up once per round, never the same one back to back */
+let replyBag = [], lastReply = null;
+function nextReply(){
+  if (!replyBag.length){
+    replyBag = REPLY_LINES.slice();
+    for (let i = replyBag.length - 1; i > 0; i--){          // Fisher-Yates shuffle
+      const j = Math.floor(Math.random() * (i + 1));
+      [replyBag[i], replyBag[j]] = [replyBag[j], replyBag[i]];
+    }
+    const top = replyBag.length - 1;
+    if (replyBag.length > 1 && replyBag[top] === lastReply) [replyBag[0], replyBag[top]] = [replyBag[top], replyBag[0]];
+  }
+  lastReply = replyBag.pop();
+  return lastReply;
+}
+
+/* ---------- 4. finish ---------- */
+const END_LINES = ["Sensational.", "We are satisfied with your answers.", "Thank you for completing the survey."];
+const END_LINE_HOLD_MS = 2200;
+const END_LINE_FADE_MS = 900;
+const END_SAVE_WAIT_MS = 10000;
+
+async function playEnd(){
+  const end = $("endText");
+  for (const line of END_LINES){
+    end.getAnimations().forEach(a => a.cancel());
+    end.style.opacity = 1;
+    await typeInto(end, line, END_TYPE_MS);
+    await sleep(END_LINE_HOLD_MS);
+    if (!reduced){
+      await end.animate([{opacity:1},{opacity:0}], {duration:END_LINE_FADE_MS, easing:"ease", fill:"forwards"}).finished;
+    }
+    end.getAnimations().forEach(a => a.cancel());
+    end.style.opacity = 0;
+    end.textContent = "";
+    await sleep(250);
+  }
+}
+
+function closeTab(){
+  try { window.close(); } catch {}
+  setTimeout(() => { location.replace("about:blank"); }, 400);
+}
+
+async function saveSubmission(){
+  const prompts = {};
+  QUESTIONS.forEach(q => { if (q.type !== "ratings") prompts[q.id] = q.prompt; });
+  const payload = { site: SITE, submittedAt: new Date().toISOString(), answers, prompts };
+  if (!SUBMIT_URL){
+    console.info("Survey finished (not sent anywhere, SUBMIT_URL is blank):", payload);
+    return { ok: true };
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), END_SAVE_WAIT_MS);
+  try {
+    const res = await fetch(SUBMIT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal
+    });
+    let body = {};
+    try { body = await res.json(); } catch {}
+    console.info("Save response:", res.status, body);
+    if (res.ok && body.ok) return { ok: true, text: "saved: " + body.path };
+    return { ok: false, text: "NOT saved (" + res.status + "): " + (body.error || "no details") + (body.github ? " [github " + body.github + "]" : "") };
+  } catch (err) {
+    console.warn("Could not reach the Worker.", err);
+    return { ok: false, text: "NOT saved: could not reach the Worker (" + (err && err.message) + ")" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function finish(){
+  fadeSongOut();
+  show("end");
+  const saving = saveSubmission();
+  await playEnd();
+  const result = await saving;
+
+  if (SHOW_SAVE_STATUS && !result.ok){
+    const end = $("endText");
+    end.style.opacity = 1;
+    end.textContent = "";
+    const status = document.createElement("p");
+    status.className = "dim";
+    status.textContent = result.text;
+    end.parentNode.appendChild(status);
+    return;
+  }
+  closeTab();
+}
+
+/* ---------- events ---------- */
+$("go").addEventListener("click", submitAnswer);
+
+/* ---------- silent sound unlock (music only) ---------- */
+const UNLOCK_IGNORE_KEYS = ["Alt", "AltGraph", "Shift", "Control", "Meta", "CapsLock", "Escape"];
+let musicUnlocked = false;
+
+function unlockMusic(ev){
+  if (musicUnlocked) return;
+  if (ev.type === "keydown" && UNLOCK_IGNORE_KEYS.includes(ev.key)) return;
+  musicUnlocked = true;
+  [songFirst, songLoop].forEach(track => {
+    if (!track) return;
+    ensureAudioContext();
+    routeTrack(track);
+    track.play().then(() => {
+      if (!songWanted){ track.pause(); track.currentTime = 0; }
+    }).catch(() => {});
+  });
+}
+["keydown", "pointerdown"].forEach(type => document.addEventListener(type, unlockMusic));
+
+playIntro();
