@@ -27,8 +27,8 @@ const BEGIN_HOLD_MS = 1200;
 
 /* Background GIF */
 const BACKGROUND_GIF = "bg/stars";
-const BACKGROUND_DIM = 0.6;     /* dark overlay on the art (higher = darker) */
-const BG_OPACITY = 0.55;        /* how solid the whole background gets (lower = more see-through, cleaner) */
+const BACKGROUND_DIM = 0.4;     /* dark overlay on the art (higher = darker) */
+const BG_OPACITY = 0.45;        /* how solid the whole background gets (lower = more see-through, cleaner) */
 const BG_VIGNETTE = 0.85;       /* dark edges for depth (0 = off) */
 
 /* Music — two tracks. Second half plays at -1 semitone (playbackRate ≈ 0.9439). */
