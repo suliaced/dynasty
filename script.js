@@ -54,7 +54,7 @@ const NEXT_PAUSE_MS = 500;
 /* Survey questions — completely remodelled */
 const QUESTIONS = [
   { id:"q1", type:"text", prompt:"What is the name of your lore character?" },
-  { id:"q2", type:"text", prompt:"What village do you originate from?" },
+  { id:"q2", type:"text", prompt:"What village does {name} reside in?" },
   { id:"q3", type:"text", prompt:"What is your title?" },
   { id:"song", type:"song", prompt:"Pick a song you think describes {name}." },
   /* Second half marker — not a real question, handled in flow */
