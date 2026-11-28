@@ -89,17 +89,25 @@ button[hidden]{display:none}
   button{padding:6px 12px}
 }
 
-/* CRYOGENIX title — teal bottom → white top gradient */
-#title {
-  background: linear-gradient(0deg, #00ffff 0%, #00b4d8 35%, #ffffff 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  text-fill-color: transparent;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-shadow: none;
-  /* Ensure the element has layout for the gradient to show */
-  display: inline-block;
-  min-width: max-content;
+/* CRYOGENIX title: pixel-banded dark teal (bottom) → white (top) */
+#title{
+  inset:0;
+  margin:auto;
+  width:max-content;
+  height:max-content;
+  display:block;
+  overflow:visible;
+  line-height:1;
+  padding:.1em .12em .1em .24em; /* extra left pad balances the letter-spacing */
+  background:linear-gradient(0deg,
+    #0a4f57 0 16.66%,
+    #0f7580 16.66% 33.33%,
+    #19a3ad 33.33% 50%,
+    #6fdcdc 50% 66.66%,
+    #c4f4f4 66.66% 83.33%,
+    #ffffff 83.33% 100%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  color:transparent;
 }
