@@ -59,9 +59,10 @@ const QUESTIONS = [
   { id:"song", type:"song", prompt:"Pick a song you think describes {name}." },
   /* Second half marker — not a real question, handled in flow */
   { id:"q5", type:"text", prompt:"Is unconditional kindness a virtue or a weakness?" },
-  { id:"q6", type:"text", prompt:"Do you think {name} could be corrupted by their own power?" },
-  { id:"q7", type:"text", prompt:"Do you believe in free will, or is everything predetermined by a higher power?" },
-  { id:"q8", type:"text", prompt:"What is {name}'s true goal. .?" }
+  { id:"q6", type:"text", prompt:"Is {name} of justice, or are their intentions more malicious?" },
+  { id:"q7", type:"text", prompt:"Do you think {name} could be corrupted by their own power?" },
+  { id:"q8", type:"text", prompt:"Does {name} believe in free will, or is everything predetermined by a higher power?" },
+  { id:"q9", type:"text", prompt:"What is {name}'s true goal. .?" }
 ];
 
 /* {name} in a prompt is replaced by the lore character name typed in question 1 */
