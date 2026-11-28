@@ -65,7 +65,7 @@ const QUESTIONS = [
   { id:"q9", type:"text", prompt:"What is {name}'s true goal. .?" }
 ];
 
-/* {name} in a prompt is replaced by the lore character name typed in question 1 */
+
 let charName = "your lore character";
 const fillName = s => s.split("{name}").join(charName);
 const askedPrompts = {};   /* the exact wording each question was shown with, saved into the .txt */
