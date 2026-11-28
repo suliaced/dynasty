@@ -69,7 +69,7 @@ const QUESTIONS = [
 let charName = "your lore character";
 const fillName = s => s.replace(/\{name\}/g, charName);
 const askedPrompts = {};   /* the exact wording each question was shown with, saved into the .txt */
-const NAME_REPLY_LINES = [n => "\"" + n + ".\"", () => "Their name was "{name}"."];
+const NAME_REPLY_LINES = [n => "\"" + n + ".\"", () => "Their name was '{name}'."];
 const NAME_REPLY_GAP_MS = 1400;
 
 /* Worker: only used now for the song search and for saving. It no longer writes the replies. */
